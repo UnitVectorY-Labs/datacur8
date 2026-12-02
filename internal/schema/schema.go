@@ -8,55 +8,78 @@ import (
 	"math/big"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-// ValidateItem validates a single data item against the type's schema.
-// strictMode is "DISABLED", "ENABLED", or "FORCE".
-// Returns validation errors.
-func ValidateItem(schemaMap map[string]any, data any, strictMode string) []error {
-	adjusted := ApplyStrictMode(schemaMap, strictMode)
+// Compiled holds a schema evaluator prepared for repeated item validation.
+// Its schema is copied at compilation and must not be mutated afterwards.
+type Compiled struct {
+	resolved *jsonschema.Resolved
+}
 
+// Compile applies strict mode, validates the schema, and resolves its references.
+func Compile(schemaMap map[string]any, strictMode string) (*Compiled, error) {
+	adjusted := ApplyStrictMode(schemaMap, strictMode)
 	schemaJSON, err := json.Marshal(adjusted)
 	if err != nil {
-		return []error{fmt.Errorf("marshaling schema: %w", err)}
+		return nil, fmt.Errorf("marshaling schema: %w", err)
 	}
-
 	var s jsonschema.Schema
 	if err := json.Unmarshal(schemaJSON, &s); err != nil {
-		return []error{fmt.Errorf("unmarshaling schema: %w", err)}
+		return nil, fmt.Errorf("unmarshaling schema: %w", err)
 	}
-
 	resolved, err := s.Resolve(nil)
 	if err != nil {
-		return []error{fmt.Errorf("resolving schema: %w", err)}
+		return nil, fmt.Errorf("resolving schema: %w", err)
 	}
+	return &Compiled{resolved: resolved}, nil
+}
 
-	if err := resolved.Validate(data); err != nil {
-		return []error{errors.New(normalizeValidationMessage(err.Error()))}
+// ValidateItem validates one item without copying, encoding, or resolving a schema.
+func (c *Compiled) ValidateItem(data any) []error {
+	if err := c.resolved.Validate(data); err != nil {
+		return []error{errors.New(normalizeValidationError(err))}
 	}
-
 	return nil
 }
 
-var rationalNumberPattern = regexp.MustCompile(`\b\d+/\d+\b`)
+// ValidateItem is a convenience for callers validating just one item. Pipeline
+// callers should Compile once and reuse the returned evaluator instead.
+func ValidateItem(schemaMap map[string]any, data any, strictMode string) []error {
+	compiled, err := Compile(schemaMap, strictMode)
+	if err != nil {
+		return []error{err}
+	}
+	return compiled.ValidateItem(data)
+}
 
-// normalizeValidationMessage makes library-generated numeric values easier to read.
-// jsonschema-go can render float64 values as exact rationals (for example 191/2),
-// which is correct but noisy in CLI output.
-func normalizeValidationMessage(msg string) string {
-	return rationalNumberPattern.ReplaceAllStringFunc(msg, func(s string) string {
-		r := new(big.Rat)
-		if _, ok := r.SetString(s); !ok {
-			return s
-		}
-		f, _ := r.Float64()
-		if math.IsInf(f, 0) || math.IsNaN(f) {
-			return s
-		}
-		return strconv.FormatFloat(f, 'g', -1, 64)
-	})
+var rationalNumberPattern = regexp.MustCompile(`^(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|multipleOf): (-?\d+/\d+) is `)
+
+// normalizeValidationError only changes the number in a numeric keyword's leaf
+// diagnostic. Ratios, dates, paths and enum/const values are literal user data.
+func normalizeValidationError(err error) string {
+	leaf := err
+	for errors.Unwrap(leaf) != nil {
+		leaf = errors.Unwrap(leaf)
+	}
+	message := leaf.Error()
+	match := rationalNumberPattern.FindStringSubmatchIndex(message)
+	if match == nil {
+		return err.Error()
+	}
+	value := message[match[2]:match[3]]
+	r := new(big.Rat)
+	if _, ok := r.SetString(value); !ok {
+		return err.Error()
+	}
+	f, _ := r.Float64()
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return err.Error()
+	}
+	normalized := message[:match[2]] + strconv.FormatFloat(f, 'g', -1, 64) + message[match[3]:]
+	return strings.TrimSuffix(err.Error(), message) + normalized
 }
 
 // ApplyStrictMode returns a deep copy of the schema with strict_mode overlay applied.

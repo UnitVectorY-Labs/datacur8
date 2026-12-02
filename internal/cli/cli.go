@@ -18,7 +18,6 @@ import (
 	"github.com/UnitVectorY-Labs/datacur8/internal/export"
 	"github.com/UnitVectorY-Labs/datacur8/internal/hcldata"
 	"github.com/UnitVectorY-Labs/datacur8/internal/jsonldata"
-	"github.com/UnitVectorY-Labs/datacur8/internal/schema"
 	"github.com/UnitVectorY-Labs/datacur8/internal/tidy"
 	"github.com/UnitVectorY-Labs/datacur8/internal/tomldata"
 	"gopkg.in/yaml.v3"
@@ -322,7 +321,7 @@ func parseAndValidateFiles(files []discovery.DiscoveredFile, cfg *config.Config)
 				lineNumber = i + 1
 			}
 
-			schemaErrs := schema.ValidateItem(f.TypeDef.Schema, data, cfg.StrictMode)
+			schemaErrs := f.TypeDef.CompiledSchema.ValidateItem(data)
 			for _, se := range schemaErrs {
 				entry := reportEntry{
 					Level:   "error",

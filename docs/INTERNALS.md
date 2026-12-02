@@ -70,10 +70,12 @@ Validation runs in a strict sequence of phases. Each phase must succeed before t
    - Unique type names
    - Unique output paths across types
    - Regex patterns compile successfully
-   - Schemas are present with `type: object`
+   - Schemas are present with `type: object`, compile successfully after the strict-mode overlay, and have resolvable local references
    - Constraint selectors are valid
    - Foreign key references point to defined types
    - Path capture groups exist in all include patterns
+
+`config.Validate` stores a `schema.Compiled` evaluator on each `TypeDef`. Schema compilation deep-copies the inline schema, applies strict mode, decodes the library schema, and resolves it once. Discovery and the item-validation loop reuse that evaluator; invalid schemas fail before discovering or reading data, even for config-only validation or empty datasets. Numeric error normalization only changes the numeric value in a numeric-keyword leaf diagnostic, preserving literal dates, ratios, and property paths.
 
 Config validation returns both warnings and errors. Warnings (e.g., version check skipped for dev builds) do not prevent further processing.
 
@@ -208,7 +210,7 @@ This approach is simple and fast for the expected use case (hundreds to low thou
 
 - Regex patterns are pre-compiled once during discovery setup
 - File discovery skips common non-data directories early
-- Schema validation uses a compiled schema evaluator
+- Schema validation reuses one compiled evaluator per type, prepared during config validation
 - Constraint evaluation builds indexes in a single pass, then validates in a second pass
 - Export operates on already-parsed data
 - HCL tidy formats source bytes to preserve comments and attribute order

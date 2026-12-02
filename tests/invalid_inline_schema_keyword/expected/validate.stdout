@@ -1,0 +1,7 @@
+[
+  {
+    "level": "error",
+    "type": "config",
+    "message": "types[0](items): invalid schema: unmarshaling schema: json: unable to unmarshal JSON object into Go jsonschema.Schema: json: cannot unmarshal string into Go struct field .required of type []string"
+  }
+]

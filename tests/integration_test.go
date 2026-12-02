@@ -22,7 +22,8 @@ import (
 var binaryPath string
 
 func TestMain(m *testing.M) {
-	// Build the binary once for all tests.
+	// Build once with a stable release version matching fixture configs.
+	// Local VCS builds can otherwise acquire prerelease pseudo-versions.
 	tmp, err := os.MkdirTemp("", "datacur8-test-*")
 	if err != nil {
 		panic("creating temp dir: " + err.Error())
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 	defer os.RemoveAll(tmp)
 
 	binaryPath = filepath.Join(tmp, "datacur8")
-	cmd := exec.Command("go", "build", "-o", binaryPath, ".")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.Version=0.0.0", "-o", binaryPath, ".")
 	cmd.Dir = filepath.Join(testsDir(), "..")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		panic("building binary: " + err.Error() + "\n" + string(out))

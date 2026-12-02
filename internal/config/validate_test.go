@@ -256,7 +256,7 @@ func TestValidate_ConstraintPathEqualsAttr(t *testing.T) {
 		Version: "1.0.0",
 		Types: []TypeDef{
 			{Name: "t", Input: "json",
-				Match: MatchDef{Include: []string{`(?P<env>[a-z]+)/.*\.json`}},
+				Match:  MatchDef{Include: []string{`(?P<env>[a-z]+)/.*\.json`}},
 				Schema: map[string]any{"type": "object"},
 				Constraints: []ConstraintDef{
 					{Type: "path_equals_attr", PathSelector: "path.env",
@@ -277,7 +277,7 @@ func TestValidate_ConstraintPathEqualsAttrMissingCapture(t *testing.T) {
 		Version: "1.0.0",
 		Types: []TypeDef{
 			{Name: "t", Input: "json",
-				Match: MatchDef{Include: []string{`[a-z]+/.*\.json`}},
+				Match:  MatchDef{Include: []string{`[a-z]+/.*\.json`}},
 				Schema: map[string]any{"type": "object"},
 				Constraints: []ConstraintDef{
 					{Type: "path_equals_attr", PathSelector: "path.env",
@@ -324,7 +324,7 @@ func TestValidate_PathEqualsAttrBuiltinSegment(t *testing.T) {
 		Version: "1.0.0",
 		Types: []TypeDef{
 			{Name: "t", Input: "json",
-				Match: MatchDef{Include: []string{`.*\.json`}},
+				Match:  MatchDef{Include: []string{`.*\.json`}},
 				Schema: map[string]any{"type": "object"},
 				Constraints: []ConstraintDef{
 					{Type: "path_equals_attr", PathSelector: "path.file",
@@ -397,7 +397,7 @@ func TestValidate_InvalidExcludeRegex(t *testing.T) {
 		Version: "1.0.0",
 		Types: []TypeDef{
 			{Name: "t", Input: "json",
-				Match: MatchDef{Include: []string{"a"}, Exclude: []string{"[bad"}},
+				Match:  MatchDef{Include: []string{"a"}, Exclude: []string{"[bad"}},
 				Schema: map[string]any{"type": "object"}},
 		},
 	}
@@ -425,4 +425,57 @@ func requireWarning(t *testing.T, warnings []string, substr string) {
 		}
 	}
 	t.Fatalf("expected warning containing %q, got: %v", substr, warnings)
+}
+
+func TestValidate_CLIVersionForms(t *testing.T) {
+	for _, tc := range []struct{ name, config, cli, wantError string }{
+		{"release", "1.0.0", "v1.0.0", ""},
+		{"zero-major", "0.1.0", "v0.1.0", ""},
+		{"older", "1.1.0", "v1.0.0", "older than"},
+		{"major", "2.0.0", "v1.0.0", "major version mismatch"},
+		{"prerelease-before-release", "1.0.0", "v1.0.0-rc.1", "older than"},
+		{"unprefixed-prerelease", "1.0.0", "1.0.0-rc.1", "older than"},
+		{"newer-prerelease", "1.0.0", "v1.1.0-rc.1", ""},
+		{"build-metadata", "1.0.0", "v1.0.0+build.23", ""},
+		{"pseudo-version", "0.1.0", "v0.1.1-0.20261101010101-0123456789ab", ""},
+		{"old-pseudo-version", "0.1.1", "v0.1.1-0.20261101010101-0123456789ab", "older than"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			warnings, errs := Validate(&Config{Version: tc.config}, tc.cli)
+			if len(warnings) != 0 {
+				t.Fatalf("unexpected warnings: %v", warnings)
+			}
+			if tc.wantError != "" {
+				requireError(t, errs, tc.wantError)
+			} else if len(errs) != 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+		})
+	}
+}
+
+func TestValidate_CompilesSchema(t *testing.T) {
+	cfg := &Config{Version: "1.0.0", StrictMode: "ENABLED", Types: []TypeDef{{Name: "items", Input: "json", Match: MatchDef{Include: []string{"data/"}}, Schema: map[string]any{"type": "object"}}}}
+	_, errs := Validate(cfg, "1.0.0")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	compiled := cfg.Types[0].CompiledSchema
+	if compiled == nil {
+		t.Fatal("schema was not compiled")
+	}
+	if errs := compiled.ValidateItem(map[string]any{"extra": true}); len(errs) == 0 {
+		t.Fatal("compiled schema did not apply strict mode")
+	}
+	cfg.Types[0].Schema["pattern"] = "["
+	_, errs = Validate(cfg, "1.0.0")
+	requireError(t, errs, "invalid schema")
+	if cfg.Types[0].CompiledSchema != nil {
+		t.Fatal("failed revalidation retained stale compiled schema")
+	}
+}
+
+func TestValidate_RejectsLeadingZeroConfigVersion(t *testing.T) {
+	_, errs := Validate(&Config{Version: "01.0.0"}, "v1.0.0")
+	requireError(t, errs, "not valid semver")
 }
