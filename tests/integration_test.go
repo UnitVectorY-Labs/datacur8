@@ -2,7 +2,8 @@ package tests
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io/fs"
 	"os"
@@ -583,6 +584,10 @@ func nonEmptyLines(s string) []string {
 // compareJSON compares actual and expected JSON output.
 // Both are parsed as JSON and compared structurally.
 func compareJSON(t *testing.T, label, actual, expected string) {
+	// JSON v2 deliberately randomizes this modal verb (Hyrum-proofing).
+	// Normalize only its diagnostic prefix before comparing snapshots.
+	actual = strings.ReplaceAll(actual, "json: unable to unmarshal", "json: cannot unmarshal")
+	expected = strings.ReplaceAll(expected, "json: unable to unmarshal", "json: cannot unmarshal")
 	t.Helper()
 	var actualJSON, expectedJSON any
 	if err := json.Unmarshal([]byte(actual), &actualJSON); err != nil {
@@ -594,12 +599,12 @@ func compareJSON(t *testing.T, label, actual, expected string) {
 		return
 	}
 
-	actualNorm, _ := json.Marshal(actualJSON)
-	expectedNorm, _ := json.Marshal(expectedJSON)
+	actualNorm, _ := json.Marshal(actualJSON, json.Deterministic(true))
+	expectedNorm, _ := json.Marshal(expectedJSON, json.Deterministic(true))
 
 	if string(actualNorm) != string(expectedNorm) {
-		actualPretty, _ := json.MarshalIndent(actualJSON, "", "  ")
-		expectedPretty, _ := json.MarshalIndent(expectedJSON, "", "  ")
+		actualPretty, _ := json.Marshal(actualJSON, jsontext.WithIndent("  "), json.Deterministic(true))
+		expectedPretty, _ := json.Marshal(expectedJSON, jsontext.WithIndent("  "), json.Deterministic(true))
 		t.Errorf("%s: JSON differs\n--- expected ---\n%s\n--- actual ---\n%s",
 			label, string(expectedPretty), string(actualPretty))
 	}
