@@ -18,6 +18,7 @@ Reference for validation conditions, error messages, and output formats returned
 | Overview | N/A | CLI exit code reference | See [Command](/command#exit-codes) for command-level exit-code behavior. |
 | Configuration | `1` | Missing config file | Message starts with: .datacur8 not found in current directory. Run from repo root. Run the CLI from the repository root that contains `.datacur8`. |
 | Configuration | `1` | Config schema validation failure | Message starts with: configuration does not match schema: ... The `.datacur8` file fails embedded JSON Schema validation (for example missing required fields, unknown properties, invalid types/enums). |
+| Configuration | `1` | Invalid inline data schema | Message includes `types[N](name): invalid schema:`. Invalid keyword types, regular expressions, or unresolved references fail before data discovery, including `--config-only` and types with no files. |
 | Configuration | `1` | Invalid version format | Message pattern: version \"X\" is not valid semver (expected major.minor.patch). `version` must be `major.minor.patch` (for example `1.0.0`). |
 | Configuration | `1` | Major version mismatch | Message pattern: major version mismatch: config requires X.x.x but CLI is Y.Z.W. Config major version must match the CLI major version exactly. |
 | Configuration | `1` | CLI version too old | Message pattern: CLI version X.Y.Z is older than config version A.B.C. The running CLI is older than the minimum version required by the config. |

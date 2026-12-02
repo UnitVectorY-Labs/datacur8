@@ -1,0 +1,7 @@
+[
+  {
+    "level": "error",
+    "type": "config",
+    "message": "types[0](items): invalid schema: resolving schema: JSON Pointer \"/$defs/missing\": no key \"missing\" in map"
+  }
+]

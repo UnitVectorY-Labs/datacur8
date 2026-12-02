@@ -1,0 +1,10 @@
+version: "0.0.0"
+types:
+  - name: items
+    input: json
+    match:
+      include: ["^data/.*[.]json$"]
+    schema:
+      type: object
+      properties:
+        name: {$ref: "#/$defs/missing"}

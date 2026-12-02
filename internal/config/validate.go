@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/UnitVectorY-Labs/datacur8/internal/schema"
 	"github.com/UnitVectorY-Labs/datacur8/internal/selector"
+	"golang.org/x/mod/semver"
 )
 
 var (
@@ -17,12 +18,14 @@ var (
 )
 
 // Validate checks cfg for structural and semantic errors.
-// cliVersion is the running binary version (e.g. "1.0.0"); pass "dev" or ""
+// cliVersion is the running binary version (optionally v-prefixed, with semver
+// prerelease/build suffixes); pass "dev" or ""
 // to skip version comparison.
 func Validate(cfg *Config, cliVersion string) (warnings []string, errs []error) {
 	// 1. Version – must be valid semver
 	cfgParts := semverRe.FindStringSubmatch(cfg.Version)
-	if cfgParts == nil {
+	if cfgParts == nil || !semver.IsValid("v"+cfg.Version) {
+		cfgParts = nil
 		errs = append(errs, fmt.Errorf("version %q is not valid semver (expected major.minor.patch)", cfg.Version))
 	}
 
@@ -31,13 +34,13 @@ func Validate(cfg *Config, cliVersion string) (warnings []string, errs []error) 
 		if cliVersion == "" || cliVersion == "dev" {
 			warnings = append(warnings, "CLI version is dev/empty; skipping config version compatibility check")
 		} else {
-			cliParts := semverRe.FindStringSubmatch(cliVersion)
-			if cliParts == nil {
+			normalizedCLI := "v" + strings.TrimPrefix(cliVersion, "v")
+			if !semver.IsValid(normalizedCLI) {
 				warnings = append(warnings, fmt.Sprintf("CLI version %q is not semver; skipping version comparison", cliVersion))
 			} else {
-				if cliParts[1] != cfgParts[1] {
+				if semver.Major(normalizedCLI) != "v"+cfgParts[1] {
 					errs = append(errs, fmt.Errorf("major version mismatch: config requires %s.x.x but CLI is %s", cfgParts[1], cliVersion))
-				} else if compareSemver(cliParts, cfgParts) < 0 {
+				} else if semver.Compare(normalizedCLI, "v"+cfg.Version) < 0 {
 					errs = append(errs, fmt.Errorf("CLI version %s is older than config version %s", cliVersion, cfg.Version))
 				}
 			}
@@ -55,7 +58,8 @@ func Validate(cfg *Config, cliVersion string) (warnings []string, errs []error) 
 	typeNames := make(map[string]bool, len(cfg.Types))
 	outputPaths := make(map[string]string) // path -> type name
 
-	for i, t := range cfg.Types {
+	for i := range cfg.Types {
+		t := &cfg.Types[i]
 		prefix := fmt.Sprintf("types[%d](%s)", i, t.Name)
 
 		// unique name
@@ -93,11 +97,21 @@ func Validate(cfg *Config, cliVersion string) (warnings []string, errs []error) 
 			}
 		}
 
-		// schema
+		// schema: compile once before any discovery or item validation.
+		t.CompiledSchema = nil
 		if t.Schema == nil {
 			errs = append(errs, fmt.Errorf("%s: schema is required", prefix))
 		} else if st, ok := t.Schema["type"]; !ok || st != "object" {
 			errs = append(errs, fmt.Errorf("%s: schema.type must be \"object\"", prefix))
+		}
+
+		if t.Schema != nil {
+			compiled, err := schema.Compile(t.Schema, cfg.StrictMode)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: invalid schema: %w", prefix, err))
+			} else {
+				t.CompiledSchema = compiled
+			}
 		}
 
 		// output
@@ -200,22 +214,6 @@ func validateSelector(prefix, field, value string) []error {
 		return []error{fmt.Errorf("%s: %s %q is not a valid selector: %v", prefix, field, value, err)}
 	}
 	return nil
-}
-
-// compareSemver compares two parsed semver match groups [full, major, minor, patch].
-// Returns -1, 0, or 1.
-func compareSemver(a, b []string) int {
-	for i := 1; i <= 3; i++ {
-		ai, _ := strconv.Atoi(a[i])
-		bi, _ := strconv.Atoi(b[i])
-		if ai < bi {
-			return -1
-		}
-		if ai > bi {
-			return 1
-		}
-	}
-	return 0
 }
 
 // extractCaptureName returns the capture name from a path_selector like "path.<name>"

@@ -360,3 +360,43 @@ func TestStrictMode_ArrayOfObjects(t *testing.T) {
 		t.Error("ENABLED mode should forbid extra properties in array item objects")
 	}
 }
+
+func TestCompiledSchemaReuse(t *testing.T) {
+	original := map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "integer"}}, "required": []any{"id"}}
+	compiled, err := Compile(original, "ENABLED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Mutating the source after compilation cannot change the evaluator.
+	original["required"] = []any{"other"}
+	for i := 0; i < 100; i++ {
+		if errs := compiled.ValidateItem(map[string]any{"id": i}); len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		if errs := compiled.ValidateItem(map[string]any{"id": "bad"}); len(errs) == 0 {
+			t.Fatal("expected integer error")
+		}
+	}
+}
+
+func TestValidationPreservesLiteralRatiosAndDates(t *testing.T) {
+	for _, value := range []string{"1/2", "2026/01/15", "maximum: 191/2 is greater than 6.000000"} {
+		for _, keyword := range []string{"enum", "const"} {
+			schema := map[string]any{"type": "string", keyword: "other"}
+			if keyword == "enum" {
+				schema[keyword] = []any{"other"}
+			}
+			errs := ValidateItem(schema, value, "DISABLED")
+			if len(errs) == 0 || !strings.Contains(errs[0].Error(), value) {
+				t.Fatalf("literal %q changed: %v", value, errs)
+			}
+		}
+	}
+}
+
+func TestValidationNormalizesNegativeNumericDiagnostic(t *testing.T) {
+	errs := ValidateItem(map[string]any{"type": "number", "minimum": 0}, -95.5, "DISABLED")
+	if len(errs) == 0 || !strings.Contains(errs[0].Error(), "-95.5") {
+		t.Fatalf("expected decimal: %v", errs)
+	}
+}

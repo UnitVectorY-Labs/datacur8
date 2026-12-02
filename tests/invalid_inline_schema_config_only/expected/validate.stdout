@@ -1,0 +1,7 @@
+[
+  {
+    "level": "error",
+    "type": "config",
+    "message": "types[0](items): invalid schema: resolving schema: jsonschema.Schema: <anonymous schema>: pattern: error parsing regexp: missing closing ]: `[`"
+  }
+]

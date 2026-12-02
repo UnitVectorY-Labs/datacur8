@@ -39,7 +39,7 @@ The root config object is validated against `internal/config/config.schema.json`
 
 - Pattern: `^[0-9]+\.[0-9]+\.[0-9]+$`
 
-The major version must match the CLI version, and the CLI version must be greater than or equal to the configured version.
+The major version must match the CLI version, and the CLI version must be greater than or equal to the configured version. Release and `go install` versions may have a leading `v`; prerelease and Go pseudo-version suffixes follow semantic version ordering, and build metadata does not affect compatibility. For example, `v1.0.0-rc.1` is older than a configured `1.0.0`, while `v1.0.0+build.1` satisfies it.
 
 {: .highlight }
 When running a development build, the version compatibility check is skipped with a warning.
@@ -340,7 +340,7 @@ schema:
   additionalProperties: false
 ```
 
-**datacur8** uses the [google/jsonschema-go](https://github.com/google/jsonschema-go) library for JSON Schema evaluation. The schema is validated as JSON Schema at config load time.
+**datacur8** uses the [google/jsonschema-go](https://github.com/google/jsonschema-go) library for JSON Schema evaluation. During configuration validation, each schema is compiled once with the strict-mode overlay and its local references resolved. Invalid keyword types, invalid regular expressions, and unresolved references fail with exit **1**, including `validate --config-only` and types with no matching files. Remote references require a loader and are not supported. The compiled evaluator is reused for all records of that type during `validate` and `export`.
 
 {: .highlight }
 For CSV types, the schema must be a flat object (no nested objects or arrays) because CSV rows are converted into flat key-value objects before validation.

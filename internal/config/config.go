@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/UnitVectorY-Labs/datacur8/internal/schema"
 	"gopkg.in/yaml.v3"
 )
 
@@ -15,13 +16,15 @@ type Config struct {
 }
 
 type TypeDef struct {
-	Name        string          `yaml:"name"`
-	Input       string          `yaml:"input"` // json, jsonl, ndjson, yaml, csv, hcl, or toml
-	CSV         *CSVOptions     `yaml:"csv,omitempty"`
-	Match       MatchDef        `yaml:"match"`
-	Schema      map[string]any  `yaml:"schema"`
-	Constraints []ConstraintDef `yaml:"constraints,omitempty"`
-	Output      *OutputDef      `yaml:"output,omitempty"`
+	// CompiledSchema is populated by Validate and reused for every item of this type.
+	CompiledSchema *schema.Compiled `yaml:"-" json:"-"`
+	Name           string           `yaml:"name"`
+	Input          string           `yaml:"input"` // json, jsonl, ndjson, yaml, csv, hcl, or toml
+	CSV            *CSVOptions      `yaml:"csv,omitempty"`
+	Match          MatchDef         `yaml:"match"`
+	Schema         map[string]any   `yaml:"schema"`
+	Constraints    []ConstraintDef  `yaml:"constraints,omitempty"`
+	Output         *OutputDef       `yaml:"output,omitempty"`
 }
 
 type MatchDef struct {
