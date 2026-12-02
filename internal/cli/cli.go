@@ -42,6 +42,7 @@ type reportEntry struct {
 	Row     *int   `json:"row,omitempty" yaml:"row,omitempty"`
 	Line    *int   `json:"line,omitempty" yaml:"line,omitempty"`
 	Message string `json:"message" yaml:"message"`
+	Diff    string `json:"diff,omitempty" yaml:"diff,omitempty"`
 }
 
 // RunValidate runs the validate command.
@@ -49,10 +50,24 @@ type reportEntry struct {
 // format: output format (text, json, yaml) - from --format flag, overrides config.
 // version: CLI version string.
 // Returns exit code.
-func RunValidate(configOnly bool, format string, version string) int {
-	cfg, resolvedFormat, code := loadAndValidateConfig(format, version)
+func RunValidate(configOnly bool, format string, version string, options ...Options) int {
+	r := newReporter(format)
+	defer r.flush()
+	opts := commandOptions(options)
+	rootDir, err := resolveRoot(opts.Root)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		return ExitConfigInvalid
+	}
+	cfg, _, code := loadAndValidateConfig(format, version, rootDir, r)
 	if code != ExitOK {
 		return code
+	}
+
+	selected, err := selectTypes(cfg.Types, opts.Types)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		return ExitConfigInvalid
 	}
 
 	if configOnly {
@@ -60,27 +75,26 @@ func RunValidate(configOnly bool, format string, version string) int {
 	}
 
 	if len(cfg.Types) == 0 {
-		fmt.Fprintln(os.Stderr, "no types configured")
+		r.status("info", "no types configured")
 		return ExitOK
 	}
 
-	rootDir, _ := os.Getwd()
 	files, discoverErrs := discovery.Discover(rootDir, cfg.Types)
 	if len(discoverErrs) > 0 {
-		reportErrors(resolvedFormat, toReportEntries("error", "discovery", discoverErrs))
+		r.report(toReportEntries("error", "discovery", discoverErrs))
 		return ExitConfigInvalid
 	}
 
-	items, parseEntries, schemaEntries := parseAndValidateFiles(files, cfg)
+	items, parseEntries, schemaEntries := parseAndValidateFiles(filterFiles(files, referencedTypes(cfg.Types, selected)), cfg, rootDir)
 
 	constraintErrs := constraints.Evaluate(items, cfg.Types)
 	constraintEntries := constraintErrorsToEntries(constraintErrs)
 
 	allEntries := append(parseEntries, schemaEntries...)
-	allEntries = append(allEntries, constraintEntries...)
+	allEntries = append(allEntries, filterEntries(constraintEntries, selected)...)
 
 	if len(allEntries) > 0 {
-		reportErrors(resolvedFormat, allEntries)
+		r.report(allEntries)
 		return ExitDataInvalid
 	}
 
@@ -91,47 +105,60 @@ func RunValidate(configOnly bool, format string, version string) int {
 // format: output format (text, json, yaml) - from --format flag.
 // version: CLI version string.
 // Returns exit code.
-func RunExport(format string, version string) int {
-	cfg, resolvedFormat, code := loadAndValidateConfig(format, version)
+func RunExport(format string, version string, options ...Options) int {
+	r := newReporter(format)
+	defer r.flush()
+	opts := commandOptions(options)
+	rootDir, err := resolveRoot(opts.Root)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		return ExitConfigInvalid
+	}
+	cfg, _, code := loadAndValidateConfig(format, version, rootDir, r)
 	if code != ExitOK {
 		return code
 	}
 
-	if len(cfg.Types) == 0 {
-		fmt.Fprintln(os.Stderr, "no types configured")
-		return ExitOK
-	}
-
-	rootDir, _ := os.Getwd()
-	files, discoverErrs := discovery.Discover(rootDir, cfg.Types)
-	if len(discoverErrs) > 0 {
-		reportErrors(resolvedFormat, toReportEntries("error", "discovery", discoverErrs))
+	selected, err := selectTypes(cfg.Types, opts.Types)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
 		return ExitConfigInvalid
 	}
 
-	items, parseEntries, schemaEntries := parseAndValidateFiles(files, cfg)
+	if len(cfg.Types) == 0 {
+		r.status("info", "no types configured")
+		return ExitOK
+	}
+
+	files, discoverErrs := discovery.Discover(rootDir, cfg.Types)
+	if len(discoverErrs) > 0 {
+		r.report(toReportEntries("error", "discovery", discoverErrs))
+		return ExitConfigInvalid
+	}
+
+	items, parseEntries, schemaEntries := parseAndValidateFiles(filterFiles(files, referencedTypes(cfg.Types, selected)), cfg, rootDir)
 
 	constraintErrs := constraints.Evaluate(items, cfg.Types)
 	constraintEntries := constraintErrorsToEntries(constraintErrs)
 
 	allEntries := append(parseEntries, schemaEntries...)
-	allEntries = append(allEntries, constraintEntries...)
+	allEntries = append(allEntries, filterEntries(constraintEntries, selected)...)
 
 	if len(allEntries) > 0 {
-		reportErrors(resolvedFormat, allEntries)
+		r.report(allEntries)
 		return ExitDataInvalid
 	}
 
 	// Check if any types define output
 	hasOutput := false
-	for _, td := range cfg.Types {
+	for _, td := range selected {
 		if td.Output != nil {
 			hasOutput = true
 			break
 		}
 	}
 	if !hasOutput {
-		fmt.Fprintln(os.Stderr, "no types define output")
+		r.status("info", "no types define output")
 		return ExitOK
 	}
 
@@ -143,14 +170,14 @@ func RunExport(format string, version string) int {
 		}
 	}
 
-	results, exportErrs := export.Export(exportData, cfg.Types, rootDir)
+	results, exportErrs := export.Export(exportData, selected, rootDir)
 	if len(exportErrs) > 0 {
-		reportErrors(resolvedFormat, toReportEntries("error", "export", exportErrs))
+		r.report(toReportEntries("error", "export", exportErrs))
 		return ExitExportFailure
 	}
 
-	for _, r := range results {
-		fmt.Fprintf(os.Stderr, "exported %d items to %s (%s)\n", r.Count, r.Path, r.Format)
+	for _, result := range results {
+		r.status("info", fmt.Sprintf("exported %d items to %s (%s)", result.Count, result.Path, result.Format))
 	}
 
 	return ExitOK
@@ -161,33 +188,46 @@ func RunExport(format string, version string) int {
 // format: output format (text, json, yaml) - from --format flag.
 // version: CLI version string.
 // Returns exit code.
-func RunTidy(writeChanges bool, format string, version string) int {
-	cfg, resolvedFormat, code := loadAndValidateConfig(format, version)
+func RunTidy(writeChanges bool, format string, version string, options ...Options) int {
+	r := newReporter(format)
+	defer r.flush()
+	opts := commandOptions(options)
+	rootDir, err := resolveRoot(opts.Root)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		return ExitConfigInvalid
+	}
+	cfg, _, code := loadAndValidateConfig(format, version, rootDir, r)
 	if code != ExitOK {
 		return code
 	}
 
+	selected, err := selectTypes(cfg.Types, opts.Types)
+	if err != nil {
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		return ExitConfigInvalid
+	}
+
 	if !cfg.Tidy.IsEnabled() {
-		fmt.Fprintln(os.Stderr, "tidy is disabled")
+		r.status("info", "tidy is disabled")
 		return ExitOK
 	}
 
 	if len(cfg.Types) == 0 {
-		fmt.Fprintln(os.Stderr, "no types configured")
+		r.status("info", "no types configured")
 		return ExitOK
 	}
 
-	rootDir, _ := os.Getwd()
 	files, discoverErrs := discovery.Discover(rootDir, cfg.Types)
 	if len(discoverErrs) > 0 {
-		reportErrors(resolvedFormat, toReportEntries("error", "discovery", discoverErrs))
+		r.report(toReportEntries("error", "discovery", discoverErrs))
 		return ExitConfigInvalid
 	}
 
 	var tidyErrors []reportEntry
 	var changed []string
 
-	for _, f := range files {
+	for _, f := range filterFiles(files, selected) {
 		absPath := filepath.Join(rootDir, f.Path)
 		result, err := tidy.TidyFile(absPath, f.TypeDef.Input, !writeChanges, f.TypeDef.CSV)
 		if err != nil {
@@ -208,19 +248,25 @@ func RunTidy(writeChanges bool, format string, version string) int {
 		if result.Changed {
 			changed = append(changed, f.Path)
 			if !writeChanges {
-				fmt.Fprint(os.Stderr, tidy.RenderColorUnifiedDiff(f.Path, result.Original, result.Tidied))
+				if r.structured() {
+					r.report([]reportEntry{{Level: "info", Type: f.TypeName, File: f.Path, Message: "needs formatting", Diff: tidy.RenderUnifiedDiff(f.Path, result.Original, result.Tidied)}})
+				} else if useColor(opts.NoColor) {
+					fmt.Fprint(os.Stderr, tidy.RenderColorUnifiedDiff(f.Path, result.Original, result.Tidied))
+				} else {
+					fmt.Fprint(os.Stderr, tidy.RenderUnifiedDiff(f.Path, result.Original, result.Tidied))
+				}
 			}
 		}
 	}
 
 	if len(tidyErrors) > 0 {
-		reportErrors(resolvedFormat, tidyErrors)
+		r.report(tidyErrors)
 		return ExitTidyFailure
 	}
 
 	if writeChanges {
 		for _, p := range changed {
-			fmt.Fprintf(os.Stderr, "tidied: %s\n", p)
+			r.status("info", "tidied: "+p)
 		}
 		return ExitOK
 	}
@@ -229,14 +275,14 @@ func RunTidy(writeChanges bool, format string, version string) int {
 		return ExitOK
 	}
 
-	fmt.Fprintf(os.Stderr, "tidy check failed: %d file(s) need formatting\n", len(changed))
-	fmt.Fprintln(os.Stderr, "run `datacur8 tidy --write` to apply changes")
+	r.status("info", fmt.Sprintf("tidy check failed: %d file(s) need formatting", len(changed)))
+	r.status("info", "run `datacur8 tidy --write` to apply changes")
 	return ExitTidyCheckDiff
 }
 
 // loadAndValidateConfig loads the .datacur8 config, applies defaults, validates it,
 // and resolves the output format. Returns the config, resolved format, and exit code.
-func loadAndValidateConfig(formatOverride string, version string) (*config.Config, string, int) {
+func loadAndValidateConfig(formatOverride string, version string, rootDir string, r *reporter) (*config.Config, string, int) {
 	resolvedFormat := "text"
 	if formatOverride != "" {
 		resolvedFormat = formatOverride
@@ -250,31 +296,25 @@ func loadAndValidateConfig(formatOverride string, version string) (*config.Confi
 		return nil, "text", ExitConfigInvalid
 	}
 
-	rootDir, err := os.Getwd()
-	if err != nil {
-		reportErrors(resolvedFormat, []reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
-		return nil, resolvedFormat, ExitConfigInvalid
-	}
-
 	configPath := filepath.Join(rootDir, ".datacur8")
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
-		reportErrors(resolvedFormat, []reportEntry{{Level: "error", Type: "config", Message: ".datacur8 not found in current directory. Run from repo root."}})
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: ".datacur8 not found in repository root. Use --root to select a repository."}})
 		return nil, resolvedFormat, ExitConfigInvalid
 	}
 
 	cfg, err := config.Load(configPath)
 	if err != nil {
-		reportErrors(resolvedFormat, []reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
+		r.report([]reportEntry{{Level: "error", Type: "config", Message: err.Error()}})
 		return nil, resolvedFormat, ExitConfigInvalid
 	}
 
 	warnings, errs := config.Validate(cfg, version)
 	for _, w := range warnings {
-		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+		r.status("warning", w)
 	}
 
 	if len(errs) > 0 {
-		reportErrors(resolvedFormat, toReportEntries("error", "config", errs))
+		r.report(toReportEntries("error", "config", errs))
 		return nil, resolvedFormat, ExitConfigInvalid
 	}
 
@@ -283,7 +323,7 @@ func loadAndValidateConfig(formatOverride string, version string) (*config.Confi
 
 // parseAndValidateFiles parses each discovered file and validates against schema.
 // Returns the constraint items map, parse errors, and schema errors.
-func parseAndValidateFiles(files []discovery.DiscoveredFile, cfg *config.Config) (
+func parseAndValidateFiles(files []discovery.DiscoveredFile, cfg *config.Config, roots ...string) (
 	map[string][]constraints.Item, []reportEntry, []reportEntry,
 ) {
 	items := make(map[string][]constraints.Item)
@@ -292,6 +332,9 @@ func parseAndValidateFiles(files []discovery.DiscoveredFile, cfg *config.Config)
 
 	for _, f := range files {
 		rootDir, _ := os.Getwd()
+		if len(roots) > 0 {
+			rootDir = roots[0]
+		}
 		absPath := filepath.Join(rootDir, f.Path)
 
 		rawData, err := os.ReadFile(absPath)

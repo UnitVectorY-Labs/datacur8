@@ -29,7 +29,22 @@ Run 'datacur8 <command> --help' for more information on a command.
 ```
 
 {: .important }
-**datacur8** must be run from the directory that contains the `.datacur8` configuration file.
+By default, **datacur8** uses the current directory as the repository root. Use `--root PATH` (or `-C PATH`) on `validate`, `export`, or `tidy` to select another repository without changing directories.
+
+## Shared flags and structured reports
+
+All three data commands accept `--root PATH` (`-C PATH`), repeatable `--type NAME`, `--format text|json|yaml`, and `--no-color`.
+
+```bash
+datacur8 validate -C ../catalog --type teams --type services
+datacur8 export --root /workspace/catalog --type services --format json
+```
+
+Configuration validation always checks the entire configuration, and discovery still checks overlapping matches against all configured types. Validation and export parse the selected types and their transitive foreign-key target types. Parse/schema errors in those dependencies fail the operation; constraints are reported only for selected types. Export writes only selected outputs, and tidy reads/writes only selected inputs. Unknown type names are configuration errors (exit 1), including with `--config-only`.
+
+`--format json` and `--format yaml` write exactly one diagnostic array to stdout, including on success (`[]` when there are no diagnostics). Warnings and status messages use entries with `level: warning` or `level: info`; machine output leaves stderr empty. Errors retain `level: error`, `type`, `file`, `row`, `line`, and `message` fields where relevant. Tidy check mode includes one `info` entry per changed file with an uncolored `diff` string, followed by its status messages, and still exits 5. Mixed errors and diffs are returned in the same array. Command help and version output retain their text formats.
+
+Text-mode tidy diffs use ANSI colors only when stderr is a terminal, `NO_COLOR` is unset, and `TERM` is not `dumb`. `--no-color` disables colors explicitly. Redirected output and structured diffs contain no ANSI sequences.
 
 ## Commands
 
@@ -110,7 +125,7 @@ datacur8 tidy [--write] [--format text|json|yaml]
 
 | Flag | Description |
 |------|-------------|
-| `--write` | Rewrite files in place. Without this flag, `tidy` runs in check mode and prints a colored diff |
+| `--write` | Rewrite files in place. Without this flag, `tidy` runs in check mode and prints a unified diff |
 | `--format` | Override the output format for errors. Accepts `text`, `json`, or `yaml`.<br>Defaults to `text` format |
 
 **Behavior:**
