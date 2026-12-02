@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"runtime"
@@ -57,66 +58,8 @@ func main() {
 		usage()
 		os.Exit(0)
 
-	case "validate":
-		validateFlags := flag.NewFlagSet("validate", flag.ExitOnError)
-		validateFlags.Usage = func() {
-			fmt.Fprintln(os.Stderr, `Usage: datacur8 validate [flags]
-
-Validate the .datacur8 configuration and all matching data files.
-
-Flags:`)
-			validateFlags.PrintDefaults()
-		}
-		configOnly := validateFlags.Bool("config-only", false, "Only validate configuration, not data files")
-		format := validateFlags.String("format", "", "Output format: text, json, or yaml (default: text)")
-		validateFlags.Parse(os.Args[2:])
-		if validateFlags.NArg() > 0 {
-			fmt.Fprintf(os.Stderr, "unexpected argument: %s\n", validateFlags.Arg(0))
-			validateFlags.Usage()
-			os.Exit(1)
-		}
-		os.Exit(cli.RunValidate(*configOnly, *format, Version))
-
-	case "export":
-		exportFlags := flag.NewFlagSet("export", flag.ExitOnError)
-		exportFlags.Usage = func() {
-			fmt.Fprintln(os.Stderr, `Usage: datacur8 export [flags]
-
-Export validated data to configured output files. Runs full validation first;
-if validation fails, export does not proceed.
-
-Flags:`)
-			exportFlags.PrintDefaults()
-		}
-		format := exportFlags.String("format", "", "Output format: text, json, or yaml (default: text)")
-		exportFlags.Parse(os.Args[2:])
-		if exportFlags.NArg() > 0 {
-			fmt.Fprintf(os.Stderr, "unexpected argument: %s\n", exportFlags.Arg(0))
-			exportFlags.Usage()
-			os.Exit(1)
-		}
-		os.Exit(cli.RunExport(*format, Version))
-
-	case "tidy":
-		tidyFlags := flag.NewFlagSet("tidy", flag.ExitOnError)
-		tidyFlags.Usage = func() {
-			fmt.Fprintln(os.Stderr, `Usage: datacur8 tidy [flags]
-
-Normalize file formatting for stable diffs. Default mode is check-only,
-which prints a colored diff and exits non-zero if changes are needed.
-
-Flags:`)
-			tidyFlags.PrintDefaults()
-		}
-		write := tidyFlags.Bool("write", false, "Rewrite files in place (default is check-only diff mode)")
-		format := tidyFlags.String("format", "", "Output format: text, json, or yaml (default: text)")
-		tidyFlags.Parse(os.Args[2:])
-		if tidyFlags.NArg() > 0 {
-			fmt.Fprintf(os.Stderr, "unexpected argument: %s\n", tidyFlags.Arg(0))
-			tidyFlags.Usage()
-			os.Exit(1)
-		}
-		os.Exit(cli.RunTidy(*write, *format, Version))
+	case "validate", "export", "tidy":
+		os.Exit(runCommand(os.Args[1], os.Args[2:]))
 
 	case "version":
 		fmt.Println(buildVersionOutput("datacur8", Version))
@@ -127,4 +70,67 @@ Flags:`)
 		usage()
 		os.Exit(1)
 	}
+}
+
+// runCommand shares workspace, output, and targeting flags across data commands.
+func runCommand(command string, args []string) int {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {}
+	var options cli.Options
+	flags.StringVar(&options.Root, "root", "", "Repository root containing .datacur8 (default: current directory)")
+	flags.StringVar(&options.Root, "C", "", "Alias for --root")
+	flags.BoolVar(&options.NoColor, "no-color", false, "Disable ANSI colors")
+	flags.Func("type", "Type to process (repeat to select multiple types)", func(name string) error {
+		options.Types = append(options.Types, name)
+		return nil
+	})
+	format := flags.String("format", "", "Output format: text, json, or yaml (default: text)")
+	var configOnly, write bool
+	if command == "validate" {
+		flags.BoolVar(&configOnly, "config-only", false, "Only validate configuration")
+	}
+	if command == "tidy" {
+		flags.BoolVar(&write, "write", false, "Rewrite files (default: check-only diff)")
+	}
+	if err := flags.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			fmt.Fprintf(os.Stderr, "Usage: datacur8 %s [flags]\n\nFlags:\n", command)
+			flags.SetOutput(os.Stderr)
+			flags.PrintDefaults()
+			return 0
+		}
+		return cli.ReportUsageError(requestedFormat(args), err.Error())
+	}
+	if flags.NArg() > 0 {
+		return cli.ReportUsageError(*format, "unexpected argument: "+flags.Arg(0))
+	}
+	switch command {
+	case "validate":
+		return cli.RunValidate(configOnly, *format, Version, options)
+	case "export":
+		return cli.RunExport(*format, Version, options)
+	default:
+		return cli.RunTidy(write, *format, Version, options)
+	}
+}
+
+// Capture the requested output format even when another flag fails parsing first.
+func requestedFormat(args []string) string {
+	format := ""
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if (arg == "--format" || arg == "-format") && i+1 < len(args) {
+			format = args[i+1]
+		}
+		if strings.HasPrefix(arg, "--format=") {
+			format = strings.TrimPrefix(arg, "--format=")
+		}
+		if strings.HasPrefix(arg, "-format=") {
+			format = strings.TrimPrefix(arg, "-format=")
+		}
+	}
+	return format
 }

@@ -1,0 +1,14 @@
+version: "0.0.0"
+types:
+  - name: selected
+    input: json
+    match:
+      include: ['^good.json$']
+    schema:
+      type: object
+  - name: unrelated
+    input: json
+    match:
+      include: ['^bad.json$']
+    schema:
+      type: object

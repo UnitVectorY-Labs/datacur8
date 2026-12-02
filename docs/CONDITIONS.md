@@ -104,3 +104,7 @@ Record errors include `file` and one-based `line` in JSON/YAML and `(line N)` in
 text. CSV `row` remains zero-based. Empty files are valid zero-item datasets;
 `{}` is an item subject to schema validation. All records in a file use the same
 file-derived path captures. See [input rules](/configuration#jsonl--ndjson-input).
+
+### Structured command reports
+
+With `--format json|yaml`, every data command writes one diagnostic array to stdout, even when successful. Empty success is `[]`; warnings and status use `warning`/`info` levels. Tidy check differences include `diff` strings with file/type context and exit 5. Unknown `--type` names and invalid command arguments return exit 1. `--root`/`-C` selects the directory containing `.datacur8`.

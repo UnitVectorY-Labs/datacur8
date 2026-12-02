@@ -473,8 +473,8 @@ func TestTidy(t *testing.T) {
 				if !strings.Contains(stderrText, "@@ -") {
 					t.Errorf("tidy check stderr missing hunk header with line numbers\nstderr:\n%s", stderrText)
 				}
-				if !strings.Contains(stderrText, "\x1b[") {
-					t.Errorf("tidy check stderr missing ANSI color codes\nstderr:\n%s", stderrText)
+				if strings.Contains(stderrText, "\x1b[") {
+					t.Errorf("tidy check stderr contains ANSI color codes when piped\nstderr:\n%s", stderrText)
 				}
 				if !strings.Contains(stderrText, "run `datacur8 tidy --write` to apply changes") {
 					t.Errorf("tidy check stderr missing remediation hint\nstderr:\n%s", stderrText)

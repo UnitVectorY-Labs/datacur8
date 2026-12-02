@@ -92,7 +92,7 @@ expected/
 - The integration suite also runs plain `tidy` (check mode) for the same fixture and asserts:
   - files are not rewritten in check mode
   - exit code is non-zero when the snapshot differs from the original input
-  - diff output is emitted
+  - diff output is emitted without ANSI sequences when stderr is captured
 
 ## Fixture Completeness Rules Enforced by Tests
 

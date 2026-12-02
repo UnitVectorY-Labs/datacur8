@@ -260,3 +260,9 @@ line errors for structured diagnostics. Tidy checks syntax, not schema/constrain
 `internal/yamldata` decodes a single YAML object, rejects null/empty roots, additional documents, non-string mapping keys and non-finite numbers, and recursively converts timestamps to RFC3339 strings. Both input validation and YAML tidy use this decoder. JSON tidy formats raw `jsontext.Value` tokens, preserving exact numeric text instead of round-tripping through `float64`. Parse diagnostics receive their configured type name at the `parseDataFile` boundary.
 
 `config.NormalizeOutputPath` canonicalizes repository-relative filenames for config conflicts, discovery exclusion, and export. Discovery always walks the root itself; hidden subdirectories and the common ignored directories remain skipped. Export uses `os.Root` operations for confined directory creation and file staging, then renames a complete temporary file within the destination directory. Symlink ancestors cannot escape the root, destination symlinks are replaced, and temporary files are removed on failure.
+
+### CLI reporting and workspace options
+
+The CLI accepts per-command `Options` for repository root, selected type names, and color suppression. It resolves input/output paths against that root without changing the process directory. All configuration and discovery checks remain global; selected validation/export types load their transitive foreign-key dependencies, while only selected constraints and outputs are evaluated/reported. Tidy filters discovered files directly.
+
+A per-invocation reporter buffers JSON/YAML entries and writes one array on return, including an empty array for quiet success. Text diagnostics and status remain on stderr. Structured tidy differences use a `diff` field; terminal color detection applies only to text-mode differences.
