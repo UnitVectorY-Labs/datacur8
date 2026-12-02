@@ -1,6 +1,7 @@
 package export
 
 import (
+	"crypto/rand"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -38,20 +39,16 @@ func Export(items map[string][]any, typeDefs []config.TypeDef, rootDir string) (
 
 		data := items[td.Name]
 
-		outPath := td.Output.Path
-		if !filepath.IsAbs(outPath) {
-			outPath = filepath.Join(rootDir, outPath)
-		}
-
-		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-			errs = append(errs, fmt.Errorf("creating output directory for %s: %w", td.Name, err))
+		relPath, err := config.NormalizeOutputPath(td.Output.Path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("output path for %s: %w", td.Name, err))
 			continue
 		}
+		outPath := filepath.Join(rootDir, filepath.FromSlash(relPath))
 
 		format := strings.ToLower(td.Output.Format)
 
 		var content []byte
-		var err error
 
 		switch format {
 		case "json":
@@ -76,7 +73,7 @@ func Export(items map[string][]any, typeDefs []config.TypeDef, rootDir string) (
 			continue
 		}
 
-		if err := os.WriteFile(outPath, content, 0o644); err != nil {
+		if err := writeAtomic(rootDir, filepath.FromSlash(relPath), content); err != nil {
 			errs = append(errs, fmt.Errorf("writing output file for %s: %w", td.Name, err))
 			continue
 		}
@@ -128,4 +125,45 @@ func marshalJSONL(data []any) ([]byte, error) {
 		buf = append(buf, '\n')
 	}
 	return buf, nil
+}
+
+// writeAtomic stages the complete output in the destination directory before
+// replacing it. Root operations confine both directory creation and writes,
+// including paths containing symlinks, to the repository.
+func writeAtomic(rootDir, path string, content []byte) error {
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	dir, err := root.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	mode := os.FileMode(0o644)
+	if info, err := dir.Lstat(filepath.Base(path)); err == nil && info.Mode().IsRegular() {
+		mode = info.Mode().Perm()
+	}
+	temp := ".datacur8-" + rand.Text()
+	file, err := dir.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	defer dir.Remove(temp)
+	if _, err := file.Write(content); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return dir.Rename(temp, filepath.Base(path))
 }

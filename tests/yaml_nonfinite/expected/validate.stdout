@@ -1,0 +1,8 @@
+[
+  {
+    "level": "error",
+    "type": "records",
+    "file": "data/record.yaml",
+    "message": "parsing YAML: non-finite YAML numbers are not supported"
+  }
+]

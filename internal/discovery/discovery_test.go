@@ -366,4 +366,17 @@ func TestDiscoverParentFolderRootFile(t *testing.T) {
 	}
 }
 
-
+func TestDiscoverRootNeverIgnoredAndOutputNormalized(t *testing.T) {
+	for _, name := range []string{".worktree", "node_modules", "__pycache__"} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), name)
+			createFile(t, root, "data.json", "{}")
+			createFile(t, root, "out/items.json", "{}")
+			types := []config.TypeDef{{Name: "items", Input: "json", Match: config.MatchDef{Include: []string{`\.json$`}}, Output: &config.OutputDef{Path: "./out/sub/../items.json"}}}
+			files, errs := Discover(root, types)
+			if len(errs) != 0 || len(files) != 1 || files[0].Path != "data.json" {
+				t.Fatalf("files=%v errors=%v", files, errs)
+			}
+		})
+	}
+}

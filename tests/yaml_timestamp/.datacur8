@@ -1,0 +1,11 @@
+version: "0.0.0"
+types:
+  - name: records
+    input: yaml
+    match: {include: ['^data/.*$']}
+    schema:
+      type: object
+      properties:
+        created: {type: string}
+        nested: {type: object}
+    output: {format: json, path: ./out/records.json}

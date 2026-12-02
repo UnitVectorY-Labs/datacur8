@@ -1,6 +1,7 @@
 [
   {
     "level": "error",
+    "type": "items",
     "file": "data/items.tsv",
     "row": 0,
     "message": "row 0, column \"ratio\": empty value for number type"

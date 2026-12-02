@@ -127,10 +127,16 @@ func Validate(cfg *Config, cliVersion string) (warnings []string, errs []error) 
 					errs = append(errs, fmt.Errorf("%s: %w", prefix, err))
 				}
 			}
-			if prev, exists := outputPaths[t.Output.Path]; exists {
-				errs = append(errs, fmt.Errorf("%s: output.path %q conflicts with type %q", prefix, t.Output.Path, prev))
+			outputPath, err := NormalizeOutputPath(t.Output.Path)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", prefix, err))
+			} else {
+				if prev, exists := outputPaths[outputPath]; exists {
+					errs = append(errs, fmt.Errorf("%s: output.path %q conflicts with type %q", prefix, t.Output.Path, prev))
+				}
+				outputPaths[outputPath] = t.Name
+				cfg.Types[i].Output.Path = outputPath
 			}
-			outputPaths[t.Output.Path] = t.Name
 		}
 
 		// constraints

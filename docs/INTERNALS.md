@@ -38,19 +38,21 @@ internal/
   schema/                # JSON Schema validation with strict mode
   selector/              # JSONPath-like selector parser and evaluator
   tidy/                  # File formatting and normalization
+  yamldata/              # Single-document YAML parsing and JSON normalization
 ```
 
 ### Package dependencies
 
 ```
-main → cli → config, constraints, discovery, export, hcldata, jsonldata, tomldata, schema, tidy
+main → cli → config, constraints, discovery, export, hcldata, jsonldata, tomldata, yamldata, schema, tidy
 constraints → config, selector
 discovery → config
 export → config, hcldata, tomldata
 hcldata → (external: hashicorp/hcl/v2, zclconf/go-cty)
 schema → (external: google/jsonschema-go)
 selector → (standalone)
-tidy → hcldata, jsonldata, tomldata
+tidy → hcldata, jsonldata, tomldata, yamldata
+yamldata → (external: yaml.v3)
 tomldata → (external: pelletier/go-toml/v2)
 ```
 
@@ -84,7 +86,7 @@ Config validation returns both warnings and errors. Warnings (e.g., version chec
 **Package:** `discovery`
 
 1. Walk the repository directory tree
-2. Skip ignored directories (`.git`, `node_modules`, `__pycache__`, etc.) and output paths
+2. Always walk the root; skip hidden subdirectories, `node_modules`, `__pycache__`, and normalized output paths
 3. For each file, test against all type include/exclude patterns
 4. Extract named capture groups and built-in path values
 5. Validate that each file matches exactly one type
@@ -194,7 +196,7 @@ Export produces deterministic output through strict ordering rules:
 - **TOML**: One type-name key containing inline-table records; keys sorted recursively, explicit empty dataset, checked representability.
 - **HCL**: One attribute named after the type containing the item array (`type_name = [{ ... }]`); object keys are sorted.
 
-Output directories are created automatically if they don't exist. Each output is serialized in memory before `os.WriteFile`, so conversion failures do not truncate an existing destination; outputs are independent rather than a global transaction. CSV input parses integers with `strconv.ParseInt(..., 10, 64)` before converting to the existing float64 representation, avoiding platform-dependent `int` limits. See [CSV export](/configuration#csv-export) for supported schemas and parser precision limits.
+Output directories are created automatically if they don't exist. Each output is serialized in memory and staged in its destination directory using confined `os.Root` operations before atomic rename. Conversion or staging failures preserve an existing destination; outputs are independent rather than a global transaction. CSV input parses integers with `strconv.ParseInt(..., 10, 64)` before converting to the existing float64 representation, avoiding platform-dependent `int` limits. See [CSV export](/configuration#csv-export) for supported schemas and parser precision limits.
 
 ## Memory Model
 
@@ -252,3 +254,9 @@ sorts keys recursively, minifies each object, and
 writes LF. Empty files stay empty. `tidyJSONL` compares full content before writing;
 parse errors cannot rewrite an earlier valid prefix. `RunTidy` extracts wrapped
 line errors for structured diagnostics. Tidy checks syntax, not schema/constraints.
+
+### Data integrity boundaries
+
+`internal/yamldata` decodes a single YAML object, rejects null/empty roots, additional documents, non-string mapping keys and non-finite numbers, and recursively converts timestamps to RFC3339 strings. Both input validation and YAML tidy use this decoder. JSON tidy formats raw `jsontext.Value` tokens, preserving exact numeric text instead of round-tripping through `float64`. Parse diagnostics receive their configured type name at the `parseDataFile` boundary.
+
+`config.NormalizeOutputPath` canonicalizes repository-relative filenames for config conflicts, discovery exclusion, and export. Discovery always walks the root itself; hidden subdirectories and the common ignored directories remain skipped. Export uses `os.Root` operations for confined directory creation and file staging, then renames a complete temporary file within the destination directory. Symlink ancestors cannot escape the root, destination symlinks are replaced, and temporary files are removed on failure.

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"sort"
@@ -13,6 +12,7 @@ import (
 	"github.com/UnitVectorY-Labs/datacur8/internal/hcldata"
 	"github.com/UnitVectorY-Labs/datacur8/internal/jsonldata"
 	"github.com/UnitVectorY-Labs/datacur8/internal/tomldata"
+	"github.com/UnitVectorY-Labs/datacur8/internal/yamldata"
 	"gopkg.in/yaml.v3"
 )
 
@@ -57,17 +57,12 @@ func tidyJSON(path string, dryRun bool) (TidyResult, error) {
 		return TidyResult{Path: path}, fmt.Errorf("reading file: %w", err)
 	}
 
-	var data any
-	if err := json.Unmarshal(original, &data); err != nil {
+	// Format raw tokens so large integers and decimal text never round through float64.
+	tidiedValue := jsontext.Value(bytes.Clone(original))
+	if err := tidiedValue.Format(jsontext.ReorderRawObjects(true), jsontext.WithIndent("  ")); err != nil {
 		return TidyResult{Path: path}, fmt.Errorf("parsing JSON: %w", err)
 	}
-
-	data = sortKeys(data)
-
-	tidied, err := marshalJSONIndent(data)
-	if err != nil {
-		return TidyResult{Path: path}, fmt.Errorf("marshaling JSON: %w", err)
-	}
+	tidied := append([]byte(tidiedValue), '\n')
 
 	changed := !bytes.Equal(original, tidied)
 	if changed && !dryRun {
@@ -79,27 +74,16 @@ func tidyJSON(path string, dryRun bool) (TidyResult, error) {
 	return TidyResult{Path: path, Changed: changed, Original: original, Tidied: tidied}, nil
 }
 
-func marshalJSONIndent(data any) ([]byte, error) {
-	out, err := json.Marshal(data, json.Deterministic(true), jsontext.WithIndent("  "))
-	if err != nil {
-		return nil, err
-	}
-	return append(out, '\n'), nil
-}
-
 func tidyYAML(path string, dryRun bool) (TidyResult, error) {
 	original, err := os.ReadFile(path)
 	if err != nil {
 		return TidyResult{Path: path}, fmt.Errorf("reading file: %w", err)
 	}
 
-	var data any
-	if err := yaml.Unmarshal(original, &data); err != nil {
+	data, err := yamldata.Decode(original)
+	if err != nil {
 		return TidyResult{Path: path}, fmt.Errorf("parsing YAML: %w", err)
 	}
-
-	data = normalizeYAML(data)
-	data = sortKeys(data)
 
 	buf := &bytes.Buffer{}
 	enc := yaml.NewEncoder(buf)
@@ -120,28 +104,6 @@ func tidyYAML(path string, dryRun bool) (TidyResult, error) {
 	}
 
 	return TidyResult{Path: path, Changed: changed, Original: original, Tidied: tidied}, nil
-}
-
-// normalizeYAML converts YAML-decoded data to JSON-like structures (map[string]any).
-// yaml.v3 Unmarshal into any produces map[string]any by default, but this
-// ensures consistency for any edge cases.
-func normalizeYAML(v any) any {
-	switch val := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(val))
-		for k, v := range val {
-			out[k] = normalizeYAML(v)
-		}
-		return out
-	case []any:
-		out := make([]any, len(val))
-		for i, v := range val {
-			out[i] = normalizeYAML(v)
-		}
-		return out
-	default:
-		return v
-	}
 }
 
 func tidyCSV(path string, dryRun bool, options *config.CSVOptions) (TidyResult, error) {
@@ -221,26 +183,6 @@ func tidyCSV(path string, dryRun bool, options *config.CSVOptions) (TidyResult, 
 	}
 
 	return TidyResult{Path: path, Changed: changed, Original: original, Tidied: tidied}, nil
-}
-
-// sortKeys recursively sorts all object keys in the data structure.
-func sortKeys(data any) any {
-	switch v := data.(type) {
-	case map[string]any:
-		sorted := make(map[string]any, len(v))
-		for k, val := range v {
-			sorted[k] = sortKeys(val)
-		}
-		return sorted
-	case []any:
-		out := make([]any, len(v))
-		for i, val := range v {
-			out[i] = sortKeys(val)
-		}
-		return out
-	default:
-		return data
-	}
 }
 
 func tidyHCL(path string, dryRun bool) (TidyResult, error) {

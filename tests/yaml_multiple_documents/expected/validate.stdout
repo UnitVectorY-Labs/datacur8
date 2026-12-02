@@ -1,0 +1,8 @@
+[
+  {
+    "level": "error",
+    "type": "records",
+    "file": "data/record.yaml",
+    "message": "parsing YAML: multiple YAML documents are not supported"
+  }
+]

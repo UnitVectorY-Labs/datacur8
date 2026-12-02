@@ -19,7 +19,7 @@ func TestExportJSON(t *testing.T) {
 		{
 			Name: "widgets",
 			Output: &config.OutputDef{
-				Path:   outPath,
+				Path:   filepath.Base(outPath),
 				Format: "json",
 			},
 		},
@@ -81,7 +81,7 @@ func TestExportYAML(t *testing.T) {
 		{
 			Name: "gadgets",
 			Output: &config.OutputDef{
-				Path:   outPath,
+				Path:   filepath.Base(outPath),
 				Format: "yaml",
 			},
 		},
@@ -130,7 +130,7 @@ func TestExportJSONL(t *testing.T) {
 		{
 			Name: "events",
 			Output: &config.OutputDef{
-				Path:   outPath,
+				Path:   filepath.Base(outPath),
 				Format: "jsonl",
 			},
 		},
@@ -203,7 +203,7 @@ func TestExportCreatesParentDirs(t *testing.T) {
 		{
 			Name: "items",
 			Output: &config.OutputDef{
-				Path:   outPath,
+				Path:   "sub/dir/out.json",
 				Format: "json",
 			},
 		},
@@ -233,7 +233,7 @@ func TestExportEmptyItems(t *testing.T) {
 		{
 			Name: "empty",
 			Output: &config.OutputDef{
-				Path:   outPath,
+				Path:   filepath.Base(outPath),
 				Format: "json",
 			},
 		},
@@ -307,7 +307,7 @@ func TestExportUnsupportedFormat(t *testing.T) {
 		{
 			Name: "bad",
 			Output: &config.OutputDef{
-				Path:   filepath.Join(dir, "out.xml"),
+				Path:   "out.xml",
 				Format: "xml",
 			},
 		},

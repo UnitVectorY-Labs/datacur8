@@ -1,6 +1,7 @@
 [
   {
     "level": "error",
+    "type": "records",
     "file": "data/1.ndjson",
     "line": 1,
     "message": "parsing JSONL/NDJSON: line 1: BOM is not allowed"
