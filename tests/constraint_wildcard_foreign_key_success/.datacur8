@@ -1,0 +1,18 @@
+version: "0.0.0"
+types:
+  - name: target
+    input: yaml
+    match:
+      include: ['^data/target[.]yaml$']
+    schema: {type: object}
+  - name: owner
+    input: json
+    match:
+      include: ['^data/owner[.]json$']
+    schema: {type: object}
+    constraints:
+      - id: targets
+        type: foreign_key
+        key: $.refs[*]
+        case_sensitive: false
+        references: {type: target, key: '$.ids[*]'}

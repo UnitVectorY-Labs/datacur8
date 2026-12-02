@@ -1,6 +1,8 @@
 package constraints
 
 import (
+	"math"
+	"reflect"
 	"testing"
 
 	"github.com/UnitVectorY-Labs/datacur8/internal/config"
@@ -108,11 +110,11 @@ func TestUnique_MultiValue_ItemScope(t *testing.T) {
 	defs := []config.TypeDef{{
 		Name: "config",
 		Constraints: []config.ConstraintDef{{
-			ID: "unique-tags", Type: "unique", Key: "$.tags[*]", Scope: "type",
+			ID: "unique-tags", Type: "unique", Key: "$.tags[*]", Scope: "item",
 		}},
 	}}
 	errs := Evaluate(items, defs)
-	// Multi-value key defaults to item scope: only a.json has dup "a"
+	// Explicit item scope reports only the repeated value within a.json.
 	if len(errs) != 1 {
 		t.Fatalf("expected 1 error, got %d: %v", len(errs), errs)
 	}
@@ -237,7 +239,7 @@ func TestForeignKey_Missing(t *testing.T) {
 	}
 }
 
-func TestForeignKey_MultipleValuesError(t *testing.T) {
+func TestForeignKey_MultipleValuesMissing(t *testing.T) {
 	items := map[string][]Item{
 		"order": {
 			{TypeName: "order", FilePath: "o1.json", Data: map[string]any{
@@ -257,10 +259,10 @@ func TestForeignKey_MultipleValuesError(t *testing.T) {
 	}}
 	errs := Evaluate(items, defs)
 	if len(errs) != 1 {
-		t.Fatalf("expected 1 error (multi-value), got %d: %v", len(errs), errs)
+		t.Fatalf("expected 1 missing foreign key, got %d: %v", len(errs), errs)
 	}
-	if errs[0].Message == "" {
-		t.Error("expected non-empty error message")
+	if errs[0].Message != `foreign key "u2" not found in user.$.id` {
+		t.Errorf("unexpected message: %s", errs[0].Message)
 	}
 }
 
@@ -766,5 +768,57 @@ func TestPathEqualsAttr_ExtSelector(t *testing.T) {
 	errs := Evaluate(items, defs)
 	if len(errs) != 0 {
 		t.Fatalf("expected 0 errors, got %d: %v", len(errs), errs)
+	}
+}
+
+func TestNormalizeNumericKeys(t *testing.T) {
+	for _, tt := range []struct {
+		value any
+		want  string
+	}{
+		{1000000, "1000000"}, {int64(1000000), "1000000"}, {uint64(1000000), "1000000"},
+		{float64(1000000), "1000000"}, {float32(1000000), "1000000"},
+		{float64(9007199254740992), "9007199254740992"},
+		{float64(-1000000), "-1000000"}, {float64(0.0000001), "0.0000001"},
+		{math.Copysign(0, -1), "0"}, {float64(1.25), "1.25"}, {"1E6", "1E6"},
+	} {
+		if got := normalizeKey(tt.value, true); got != tt.want {
+			t.Errorf("normalizeKey(%T(%v)) = %q, want %q", tt.value, tt.value, got, tt.want)
+		}
+	}
+}
+
+func TestUnique_MultiValue_TypeScope(t *testing.T) {
+	items := map[string][]Item{"record": {
+		{FilePath: "data.ndjson", Data: map[string]any{"aliases": []any{"A", "a", "B"}}, RowIndex: -1, LineNumber: 1},
+		{FilePath: "data.ndjson", Data: map[string]any{"aliases": []any{"b", "C"}}, RowIndex: -1, LineNumber: 2},
+	}}
+	defs := []config.TypeDef{{Name: "record", Constraints: []config.ConstraintDef{{Type: "unique", Key: "$.aliases[*]", Scope: "type", CaseSensitive: new(false)}}}}
+	errs := Evaluate(items, defs)
+	if len(errs) != 4 {
+		t.Fatalf("want every occurrence of A/a and B/b reported, got %v", errs)
+	}
+	if errs[0].LineNumber != 1 || errs[3].LineNumber != 2 {
+		t.Fatalf("locations lost: %v", errs)
+	}
+	for i := 0; i < 20; i++ {
+		if got := Evaluate(items, defs); !reflect.DeepEqual(got, errs) {
+			t.Fatalf("unstable error ordering: %v vs %v", got, errs)
+		}
+	}
+}
+
+func TestForeignKey_WildcardReferencesCaseMode(t *testing.T) {
+	items := map[string][]Item{
+		"owner":  {{FilePath: "owner.json", Data: map[string]any{"refs": []any{"TEAM", float64(1000000)}}, RowIndex: -1}},
+		"target": {{FilePath: "target.yaml", Data: map[string]any{"ids": []any{"team", 1000000}}, RowIndex: -1}},
+	}
+	defs := []config.TypeDef{{Name: "owner", Constraints: []config.ConstraintDef{{Type: "foreign_key", Key: "$.refs[*]", References: &config.ReferenceDef{Type: "target", Key: "$.ids[*]"}}}}}
+	if errs := Evaluate(items, defs); len(errs) != 1 || errs[0].Message != `foreign key "TEAM" not found in target.$.ids[*]` {
+		t.Fatalf("default case-sensitive matching: %v", errs)
+	}
+	defs[0].Constraints[0].CaseSensitive = new(false)
+	if errs := Evaluate(items, defs); len(errs) != 0 {
+		t.Fatalf("case-insensitive cross-format matching: %v", errs)
 	}
 }

@@ -3,6 +3,7 @@ package constraints
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/UnitVectorY-Labs/datacur8/internal/config"
@@ -80,7 +81,10 @@ func Evaluate(items map[string][]Item, typeDefs []config.TypeDef) []Error {
 		if errs[i].LineNumber != errs[j].LineNumber {
 			return errs[i].LineNumber < errs[j].LineNumber
 		}
-		return errs[i].RowIndex < errs[j].RowIndex
+		if errs[i].RowIndex != errs[j].RowIndex {
+			return errs[i].RowIndex < errs[j].RowIndex
+		}
+		return errs[i].Message < errs[j].Message
 	})
 
 	return errs
@@ -88,7 +92,22 @@ func Evaluate(items map[string][]Item, typeDefs []config.TypeDef) []Error {
 
 // normalizeKey converts a value to a string key for comparison.
 func normalizeKey(v any, caseSensitive bool) string {
-	s := fmt.Sprintf("%v", v)
+	var s string
+	switch n := v.(type) {
+	case float64:
+		// Canonicalize negative zero to match integer zero.
+		if n == 0 {
+			n = 0
+		}
+		s = strconv.FormatFloat(n, 'f', -1, 64)
+	case float32:
+		if n == 0 {
+			n = 0
+		}
+		s = strconv.FormatFloat(float64(n), 'f', -1, 32)
+	default:
+		s = fmt.Sprint(v)
+	}
 	if !caseSensitive {
 		s = strings.ToLower(s)
 	}
@@ -110,17 +129,15 @@ func evalUnique(typeName, constraintID string, cd config.ConstraintDef, items []
 	}
 
 	caseSensitive := cd.IsCaseSensitive()
-	isScalar := sel.IsScalar()
-
-	if isScalar && cd.Scope == "type" {
+	if cd.Scope == "type" || cd.Scope == "" {
 		return evalUniqueTypeScope(typeName, constraintID, cd, sel, caseSensitive, items)
 	}
 
-	// Multi-value or scope=="item": uniqueness within each item
+	// Explicit item scope checks uniqueness within each item.
 	return evalUniqueItemScope(typeName, constraintID, cd, sel, caseSensitive, items)
 }
 
-// evalUniqueTypeScope enforces uniqueness of a scalar key across all items of the type.
+// evalUniqueTypeScope enforces uniqueness of every selected value across all items of the type.
 func evalUniqueTypeScope(typeName, constraintID string, cd config.ConstraintDef, sel *selector.Selector, caseSensitive bool, items []Item) []Error {
 	type seen struct {
 		filePath   string
@@ -131,11 +148,10 @@ func evalUniqueTypeScope(typeName, constraintID string, cd config.ConstraintDef,
 
 	for _, item := range items {
 		vals, _ := sel.Evaluate(item.Data)
-		if len(vals) == 0 {
-			continue
+		for _, value := range vals {
+			key := normalizeKey(value, caseSensitive)
+			index[key] = append(index[key], seen{filePath: item.FilePath, rowIndex: item.RowIndex, lineNumber: item.LineNumber})
 		}
-		key := normalizeKey(vals[0], caseSensitive)
-		index[key] = append(index[key], seen{filePath: item.FilePath, rowIndex: item.RowIndex, lineNumber: item.LineNumber})
 	}
 
 	var errs []Error
@@ -223,45 +239,34 @@ func evalForeignKey(typeName, constraintID string, cd config.ConstraintDef, item
 		}}
 	}
 
-	// Build lookup index from referenced type
+	caseSensitive := cd.IsCaseSensitive()
+
+	// Build lookup index from every selected value in the referenced type
 	refItems := allItems[cd.References.Type]
 	refIndex := make(map[string]bool)
 	for _, ri := range refItems {
 		vals, _ := refSel.Evaluate(ri.Data)
-		if len(vals) == 1 {
-			refIndex[normalizeKey(vals[0], true)] = true
+		for _, value := range vals {
+			refIndex[normalizeKey(value, caseSensitive)] = true
 		}
 	}
 
 	var errs []Error
 	for _, item := range items {
 		vals, _ := keySel.Evaluate(item.Data)
-		if len(vals) == 0 {
-			continue
-		}
-		if len(vals) > 1 {
-			errs = append(errs, Error{
-				ConstraintID:   constraintID,
-				ConstraintType: "foreign_key",
-				TypeName:       typeName,
-				FilePath:       item.FilePath,
-				Message:        fmt.Sprintf("key selector %s resolved to multiple values; expected scalar", cd.Key),
-				RowIndex:       item.RowIndex,
-				LineNumber:     item.LineNumber,
-			})
-			continue
-		}
-		key := normalizeKey(vals[0], true)
-		if !refIndex[key] {
-			errs = append(errs, Error{
-				ConstraintID:   constraintID,
-				ConstraintType: "foreign_key",
-				TypeName:       typeName,
-				FilePath:       item.FilePath,
-				Message:        fmt.Sprintf("foreign key %q not found in %s.%s", key, cd.References.Type, cd.References.Key),
-				RowIndex:       item.RowIndex,
-				LineNumber:     item.LineNumber,
-			})
+		for _, value := range vals {
+			key := normalizeKey(value, caseSensitive)
+			if !refIndex[key] {
+				errs = append(errs, Error{
+					ConstraintID:   constraintID,
+					ConstraintType: "foreign_key",
+					TypeName:       typeName,
+					FilePath:       item.FilePath,
+					Message:        fmt.Sprintf("foreign key %q not found in %s.%s", key, cd.References.Type, cd.References.Key),
+					RowIndex:       item.RowIndex,
+					LineNumber:     item.LineNumber,
+				})
+			}
 		}
 	}
 
@@ -349,7 +354,7 @@ func evalPathEqualsAttr(typeName, constraintID string, cd config.ConstraintDef, 
 				ConstraintType: "path_equals_attr",
 				TypeName:       typeName,
 				FilePath:       item.FilePath,
-				Message:        fmt.Sprintf("path value %q does not match attribute value %q", pathVal, vals[0]),
+				Message:        fmt.Sprintf("path value %q does not match attribute value %q", pathVal, normalizeKey(vals[0], true)),
 				RowIndex:       item.RowIndex,
 				LineNumber:     item.LineNumber,
 			})

@@ -1,0 +1,15 @@
+version: "0.0.0"
+types:
+  - name: record
+    input: ndjson
+    match:
+      include: ['^data/.*[.]ndjson$']
+    schema:
+      type: object
+      properties:
+        aliases: {type: array, items: {type: string}}
+    constraints:
+      - id: aliases
+        type: unique
+        key: $.aliases[*]
+        case_sensitive: false

@@ -215,3 +215,13 @@ fixture completeness contract/harness remain unchanged.
 
 The `.gitattributes` rules permit CRLF in NDJSON fixture inputs and intentionally
 invalid whitespace-only records in `*_whitespace_line`; preserve those bytes.
+
+## Constraint comparison coverage
+
+`constraint_numeric_cross_format` checks million-sized IDs across JSON, YAML, CSV,
+JSONL, NDJSON, HCL, and TOML with foreign keys in both directions and filename
+matching. `constraint_wildcard_unique_type` checks default type-scoped uniqueness
+across and within NDJSON records with case folding and original line locations.
+`constraint_wildcard_foreign_key_success` and `_failure` exercise wildcards on both
+sides of a foreign key, case-insensitive strings, cross-format numeric keys, and
+per-value missing-reference diagnostics.

@@ -54,7 +54,7 @@ Path-based constraints use `path_selector` with one of:
 
 ### `unique`
 
-Use `unique` to prevent duplicate identifiers in one type, or duplicate values inside a single item.
+Use `unique` to prevent duplicate identifiers in one type, or duplicate values inside a single item. With `scope: type` (the default), every value yielded by a wildcard selector participates in the type-wide check, including duplicates within the same item. Use `scope: item` to check each item independently.
 
 #### Attributes
 
@@ -86,6 +86,7 @@ Use `foreign_key` to enforce referential integrity between types (for example, `
 | `key` | string | **yes** | Selector on the owning item |
 | `references.type` | string | **yes** | Referenced type name |
 | `references.key` | string | **yes** | Selector on referenced type items |
+| `case_sensitive` | boolean | no | String comparison mode; defaults to `true` |
 | `id` | string | no | Optional identifier |
 
 #### Example
@@ -98,6 +99,10 @@ constraints:
       type: team
       key: "$.id"
 ```
+
+Both `key` and `references.key` support wildcard selectors such as `$.teamIds[*]` and `$.aliases[*]`. Every selected owning value must match at least one selected referenced value. Missing fields and empty arrays yield no values to check; use the data schema to require fields or nonempty arrays. Set `case_sensitive: false` to compare strings without case distinctions.
+
+Numeric keys use decimal notation consistently across input formats, so an integer ID such as `1000000` matches the same JSON/CSV number or filename value. Numeric comparison uses the parsed values; it cannot restore precision already lost by a format parser.
 
 ### `path_equals_attr`
 
@@ -133,7 +138,7 @@ constraints:
 
 ## JSONL / NDJSON record locations
 
-Each JSONL/NDJSON object is a separate item. Type-scoped scalar uniqueness applies
+Each JSONL/NDJSON object is a separate item. Type-scoped uniqueness applies
 across all records, including multiple records in one file; item-scoped uniqueness
 applies within each object. Foreign keys work across formats in either direction.
 Constraint diagnostics retain the original file and one-based `line`; CSV `row`
