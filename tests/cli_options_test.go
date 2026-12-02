@@ -25,6 +25,7 @@ func TestCLIOutputAndWorkspace(t *testing.T) {
 			{"tidy-check", []string{"tidy"}, 5, true},
 			{"tidy-write", []string{"tidy", "--write"}, 0, false},
 			{"usage", []string{"tidy", "--unknown"}, 1, false},
+			{"positional", []string{"validate", "unexpected"}, 1, false},
 		} {
 			t.Run(format+"/"+tc.name, func(t *testing.T) {
 				root := t.TempDir()
@@ -110,7 +111,6 @@ func TestCLITypeTargetingWrites(t *testing.T) {
 			}
 			// Configure an output for each type to prove only the selected one is written.
 			cfg := strings.ReplaceAll(string(raw), "    schema:", "    output:\n      path: out/items.json\n      format: json\n    schema:")
-			cfg = strings.Replace(cfg, "name: unrelated\n", "name: unrelated\n", 1)
 			at := strings.Index(cfg, "name: unrelated")
 			cfg = cfg[:at] + strings.Replace(cfg[at:], "out/items.json", "out/unrelated.json", 1)
 			if err = os.WriteFile(configPath, []byte(cfg), 0644); err != nil {
@@ -146,6 +146,75 @@ func TestCLITypeTargetingWrites(t *testing.T) {
 				if err != nil || !strings.Contains(string(good), "  \"x\": 1") {
 					t.Fatalf("selected file not tidied: %q / %v", good, err)
 				}
+			}
+		})
+	}
+}
+
+func TestCLITypeForeignKeyDependencies(t *testing.T) {
+	root := t.TempDir()
+	cfg := `version: "0.0.0"
+types:
+  - name: child
+    input: json
+    match: {include: ['^child.json$']}
+    schema: {type: object, required: [parent], properties: {parent: {type: string}}}
+    constraints:
+      - type: foreign_key
+        key: $.parent
+        references: {type: parent, key: $.id}
+  - name: parent
+    input: json
+    match: {include: ['^parent.json$']}
+    schema: {type: object, required: [id, grand], properties: {id: {type: string}, grand: {type: string}}}
+    constraints:
+      - type: foreign_key
+        key: $.grand
+        references: {type: grand, key: $.id}
+  - name: grand
+    input: json
+    match: {include: ['^grand.json$']}
+    schema: {type: object, required: [id], properties: {id: {type: string}}}
+    constraints:
+      - type: foreign_key
+        key: $.parent
+        references: {type: parent, key: $.id}
+  - name: unrelated
+    input: json
+    match: {include: ['^unrelated.json$']}
+    schema: {type: object}
+`
+	for name, body := range map[string]string{".datacur8": cfg, "child.json": `{"parent":"p"}`, "parent.json": `{"id":"p","grand":"g"}`, "grand.json": `{"id":"g","parent":"p"}`, "unrelated.json": "broken"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name, grand string
+		code        int
+	}{{"cycle", `{"id":"g","parent":"p"}`, 0}, {"transitive-schema-error", `{"id":5,"parent":"p"}`, 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "grand.json"), []byte(tc.grand), 0644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(binaryPath, "validate", "--root", root, "--type", "child", "--format", "json")
+			out, err := cmd.CombinedOutput()
+			code := 0
+			if err != nil {
+				e, ok := err.(*exec.ExitError)
+				if !ok {
+					t.Fatal(err)
+				}
+				code = e.ExitCode()
+			}
+			if code != tc.code {
+				t.Fatalf("code=%d want %d: %s", code, tc.code, out)
+			}
+			if strings.Contains(string(out), "unrelated") {
+				t.Fatalf("unrelated errors reported: %s", out)
+			}
+			if tc.code != 0 && !strings.Contains(string(out), `"type": "grand"`) {
+				t.Fatalf("missing dependency schema error: %s", out)
 			}
 		})
 	}

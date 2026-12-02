@@ -103,7 +103,7 @@ func runCommand(command string, args []string) int {
 		return cli.ReportUsageError(requestedFormat(args), err.Error())
 	}
 	if flags.NArg() > 0 {
-		return cli.ReportUsageError(*format, "unexpected argument: "+flags.Arg(0))
+		return cli.ReportUsageError(requestedFormat(args), "unexpected argument: "+flags.Arg(0))
 	}
 	switch command {
 	case "validate":
