@@ -235,52 +235,6 @@ func TestTidyCSV_DryRun(t *testing.T) {
 	}
 }
 
-// --- sortKeys tests ---
-
-func TestSortKeys_Map(t *testing.T) {
-	input := map[string]any{"z": 1, "a": 2, "m": 3}
-	result := sortKeys(input)
-	m, ok := result.(map[string]any)
-	if !ok {
-		t.Fatal("expected map[string]any")
-	}
-	if m["a"] != 2 || m["z"] != 1 || m["m"] != 3 {
-		t.Error("values should be preserved")
-	}
-}
-
-func TestSortKeys_NestedMap(t *testing.T) {
-	input := map[string]any{
-		"b": map[string]any{"z": 1, "a": 2},
-		"a": 3,
-	}
-	result := sortKeys(input)
-	m := result.(map[string]any)
-	inner := m["b"].(map[string]any)
-	if inner["a"] != 2 || inner["z"] != 1 {
-		t.Error("nested values should be preserved")
-	}
-}
-
-func TestSortKeys_Slice(t *testing.T) {
-	input := []any{map[string]any{"z": 1, "a": 2}}
-	result := sortKeys(input)
-	arr := result.([]any)
-	m := arr[0].(map[string]any)
-	if m["a"] != 2 || m["z"] != 1 {
-		t.Error("values in slice should be preserved")
-	}
-}
-
-func TestSortKeys_Scalar(t *testing.T) {
-	if sortKeys(42) != 42 {
-		t.Error("scalar should pass through")
-	}
-	if sortKeys("hello") != "hello" {
-		t.Error("string should pass through")
-	}
-}
-
 // --- Unsupported format ---
 
 func TestTidyFile_UnsupportedFormat(t *testing.T) {
@@ -332,6 +286,19 @@ func TestTidyJSONRejectsAmbiguousInput(t *testing.T) {
 		got, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(got, raw) {
 			t.Fatalf("changed input: %q, %v", got, err)
+		}
+	}
+}
+
+func TestTidyYAMLInvalidDocumentPreservesFile(t *testing.T) {
+	for _, content := range []string{"id: first\n---\nid: second\n", "null\n", "", "nested: {1: value}\n"} {
+		p := writeTempFile(t, t.TempDir(), "input.yaml", content)
+		if _, err := TidyFile(p, "yaml", false); err == nil {
+			t.Fatalf("accepted %q", content)
+		}
+		got, _ := os.ReadFile(p)
+		if string(got) != content {
+			t.Fatalf("rewrote invalid document %q to %q", content, got)
 		}
 	}
 }

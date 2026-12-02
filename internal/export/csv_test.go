@@ -75,7 +75,7 @@ func TestCSVConversionFailurePreservesFile(t *testing.T) {
 			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			results, errs := Export(map[string][]any{"items": {tc.item}}, []config.TypeDef{{Name: "items", Schema: schema, Output: &config.OutputDef{Format: "csv", Path: path}}}, dir)
+			results, errs := Export(map[string][]any{"items": {tc.item}}, []config.TypeDef{{Name: "items", Schema: schema, Output: &config.OutputDef{Format: "csv", Path: "out.csv"}}}, dir)
 			if len(results) != 0 || len(errs) != 1 || !strings.Contains(errs[0].Error(), `item 0, property "cell": `+tc.want) {
 				t.Fatalf("results=%v errors=%v", results, errs)
 			}

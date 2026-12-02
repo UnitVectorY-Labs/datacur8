@@ -20,6 +20,7 @@ import (
 	"github.com/UnitVectorY-Labs/datacur8/internal/jsonldata"
 	"github.com/UnitVectorY-Labs/datacur8/internal/tidy"
 	"github.com/UnitVectorY-Labs/datacur8/internal/tomldata"
+	"github.com/UnitVectorY-Labs/datacur8/internal/yamldata"
 	"gopkg.in/yaml.v3"
 )
 
@@ -354,7 +355,12 @@ func parseAndValidateFiles(files []discovery.DiscoveredFile, cfg *config.Config)
 
 // parseDataFile parses raw file bytes into a slice of data items.
 // JSON, YAML, HCL, and TOML produce one item; CSV one per row; JSONL/NDJSON one per line.
-func parseDataFile(raw []byte, inputFormat string, td *config.TypeDef, filePath string) ([]map[string]any, []reportEntry) {
+func parseDataFile(raw []byte, inputFormat string, td *config.TypeDef, filePath string) (items []map[string]any, entries []reportEntry) {
+	defer func() {
+		for i := range entries {
+			entries[i].Type = td.Name
+		}
+	}()
 	switch inputFormat {
 	case "jsonl", "ndjson":
 		data, err := jsonldata.Parse(raw)
@@ -403,12 +409,15 @@ func parseJSON(raw []byte, filePath string) ([]map[string]any, []reportEntry) {
 			Message: fmt.Sprintf("parsing JSON: %v", err),
 		}}
 	}
+	if data == nil {
+		return nil, []reportEntry{{Level: "error", File: filePath, Message: "parsing JSON: document must be a JSON object"}}
+	}
 	return []map[string]any{data}, nil
 }
 
 func parseYAML(raw []byte, filePath string) ([]map[string]any, []reportEntry) {
-	var data map[string]any
-	if err := yaml.Unmarshal(raw, &data); err != nil {
+	data, err := yamldata.Decode(raw)
+	if err != nil {
 		return nil, []reportEntry{{
 			Level:   "error",
 			File:    filePath,

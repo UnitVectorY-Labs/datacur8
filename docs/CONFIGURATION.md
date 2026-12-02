@@ -142,12 +142,16 @@ Type names must be unique across all entries in `types`. They are also used in e
 
 | Value | Description |
 |---|---|
-| `json` | JSON files parsed as objects. |
+| `json` | JSON files parsed as non-null objects. |
 | `jsonl`, `ndjson` | Equivalent names for newline-delimited JSON; one object per line. |
-| `yaml` | YAML files parsed as objects. |
+| `yaml` | Exactly one non-null YAML object per file. |
 | `csv` | CSV-style delimited files parsed as rows of objects; comma by default, tab for TSV via `csv.delimiter`. |
 | `hcl` | HCL2 attribute files parsed as one object per file. |
 | `toml` | TOML 1.1.0 files parsed as one object per file. |
+
+#### JSON and YAML object input
+
+JSON and YAML inputs must have an object root; null, empty, and scalar roots are data errors. YAML files must contain exactly one document, including when subsequent documents are empty. Nested YAML mapping keys must be strings, and non-finite numbers are rejected. YAML timestamps become RFC3339 strings (including a time and offset); for example, unquoted `2026-01-15` becomes `2026-01-15T00:00:00Z`. Quote dates when their exact string spelling matters. These checks also protect YAML tidy from dropping documents or unsupported values.
 
 #### JSONL / NDJSON input
 
@@ -243,6 +247,8 @@ Used to identify the files that are processed by this type. A file belongs to a 
 | Description | File matching rules used to assign repository files to this type. |
 
 {: .important }
+Discovery skips hidden subdirectories (including `.git`) and directories named `node_modules` or `__pycache__`, even when include patterns would match their contents. The repository root itself is always walked, regardless of its directory name. Configured output files are excluded after path normalization.
+
 Each file must match exactly one type. Matching multiple types is a validation error. Files matching no types are ignored.
 
 Paths are matched as repository-relative paths using forward slashes.
@@ -585,7 +591,9 @@ Semantic validation checks that `references.type` matches a defined entry in `ty
 - `minLength`: `1`
 
 {: .highlight }
-`output.path` values must be unique across all `types[]` entries.
+`output.path` must be a non-empty relative filename within the repository root. Absolute paths and parent traversal escaping the root are config errors. Paths are cleaned before conflict checks and discovery exclusion, so `./out/items.json` and `out/sub/../items.json` both refer to `out/items.json`. The cleaned paths must be unique across all `types[]` entries.
+
+Export confines directory creation and file replacement to the root, including when an output directory is a symlink. A destination file symlink is replaced rather than followed. Export stages each complete file in its destination directory and renames it into place, preserving an existing destination on serialization or staging failures.
 
 ---
 

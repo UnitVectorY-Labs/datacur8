@@ -1,0 +1,7 @@
+version: "0.0.0"
+types:
+  - name: records
+    input: json
+    match: {include: ['^data/.*$']}
+    schema: {type: object}
+    output: {format: json, path: "../outside.json"}

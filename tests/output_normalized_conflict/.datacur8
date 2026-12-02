@@ -1,0 +1,12 @@
+version: "0.0.0"
+types:
+  - name: first
+    input: json
+    match: {include: ['^first/.*$']}
+    schema: {type: object}
+    output: {format: json, path: "out/items.json"}
+  - name: second
+    input: json
+    match: {include: ['^second/.*$']}
+    schema: {type: object}
+    output: {format: json, path: "./out/sub/../items.json"}

@@ -1,0 +1,7 @@
+[
+  {
+    "level": "error",
+    "type": "config",
+    "message": "types[0](records): output.path \"../outside.json\" must be a file path within the repository root"
+  }
+]

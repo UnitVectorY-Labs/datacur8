@@ -1,0 +1,7 @@
+[
+  {
+    "level": "error",
+    "type": "config",
+    "message": "types[1](second): output.path \"./out/sub/../items.json\" conflicts with type \"first\""
+  }
+]

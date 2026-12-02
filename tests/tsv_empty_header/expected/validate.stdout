@@ -1,6 +1,7 @@
 [
   {
     "level": "error",
+    "type": "items",
     "file": "data/items.tsv",
     "message": "CSV header must not be empty"
   }

@@ -68,7 +68,7 @@ func Discover(rootDir string, types []config.TypeDef) ([]DiscoveredFile, []error
 	outputPaths := make(map[string]bool)
 	for i := range types {
 		if types[i].Output != nil && types[i].Output.Path != "" {
-			normalized := filepath.ToSlash(types[i].Output.Path)
+			normalized := filepath.ToSlash(filepath.Clean(types[i].Output.Path))
 			outputPaths[normalized] = true
 		}
 	}
@@ -84,7 +84,7 @@ func Discover(rootDir string, types []config.TypeDef) ([]DiscoveredFile, []error
 
 		if info.IsDir() {
 			// Skip hidden directories and common ignore dirs.
-			if name != "." && (strings.HasPrefix(name, ".") || ignoreDirs[name]) {
+			if path != rootDir && (strings.HasPrefix(name, ".") || ignoreDirs[name]) {
 				return filepath.SkipDir
 			}
 			return nil

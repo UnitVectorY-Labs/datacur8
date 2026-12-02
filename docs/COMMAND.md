@@ -127,6 +127,8 @@ datacur8 tidy [--write] [--format text|json|yaml]
 - **TOML**: TOML 1.1.0 canonical reserialization; comments removed, keys sorted, tables inline, native temporal types retained (nanosecond precision)
 - **HCL**: canonical HCL formatting; comments and attribute order are preserved
 
+JSON tidy preserves numeric token text, including integers beyond ±2^53, without conversion through floating point. YAML tidy requires one object document and rejects null roots, multiple documents, non-string mapping keys, and non-finite numbers. YAML timestamps normalize to RFC3339 strings as described in Configuration.
+
 Tidy does not change parsed data values. If the global `tidy.enabled` is set to `false`, tidy exits immediately.
 
 ### `version`

@@ -1,0 +1,8 @@
+[
+  {
+    "level": "error",
+    "type": "records",
+    "file": "data/record.json",
+    "message": "parsing JSON: document must be a JSON object"
+  }
+]
