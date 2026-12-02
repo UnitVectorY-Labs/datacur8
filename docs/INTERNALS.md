@@ -140,7 +140,8 @@ When a selector yields multiple values for a single item:
 
 - **unique** with `scope: type`: each value contributes to the global uniqueness set
 - **unique** with `scope: item`: all values within one item must be unique
-- **foreign_key**: invalid — requires a single scalar value
+- **foreign_key**: every owning value must occur in the referenced lookup index; referenced selectors may also yield multiple values
+- Numeric comparison keys use decimal float formatting to agree with native integer keys across formats; `unique`, `foreign_key`, and `path_equals_attr` share this normalization. String comparisons respect each constraint's `case_sensitive` option (default `true`).
 - **path_equals_attr**: invalid — requires a single scalar value
 
 ## CSV Parsing

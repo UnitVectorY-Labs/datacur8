@@ -1,0 +1,114 @@
+version: "0.0.0"
+types:
+  - name: json
+    input: json
+    match:
+      include: ['^json/[0-9]+[.]json$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: yaml
+    input: yaml
+    match:
+      include: ['^yaml/[0-9]+[.]yaml$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: json, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: csv
+    input: csv
+    match:
+      include: ['^csv/[0-9]+[.]csv$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: jsonl
+    input: jsonl
+    match:
+      include: ['^jsonl/[0-9]+[.]jsonl$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: ndjson
+    input: ndjson
+    match:
+      include: ['^ndjson/[0-9]+[.]ndjson$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: hcl
+    input: hcl
+    match:
+      include: ['^hcl/[0-9]+[.]hcl$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}
+  - name: toml
+    input: toml
+    match:
+      include: ['^toml/[0-9]+[.]toml$']
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    constraints:
+      - type: foreign_key
+        key: $.id
+        references: {type: yaml, key: $.id}
+      - type: path_equals_attr
+        path_selector: path.file
+        references: {key: $.id}

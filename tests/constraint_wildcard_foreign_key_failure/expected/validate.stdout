@@ -1,0 +1,8 @@
+[
+  {
+    "type": "owner",
+    "file": "data/owner.json",
+    "level": "error",
+    "message": "[foreign_key] foreign key \"missing\" not found in target.$.ids[*]"
+  }
+]

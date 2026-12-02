@@ -13,4 +13,5 @@ types:
       required: [id]
     constraints:
       - type: unique
+        scope: item
         key: "$.tags[*]"

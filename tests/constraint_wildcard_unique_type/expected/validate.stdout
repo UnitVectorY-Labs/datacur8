@@ -1,0 +1,30 @@
+[
+  {
+    "type": "record",
+    "file": "data/records.ndjson",
+    "line": 1,
+    "level": "error",
+    "message": "[unique] duplicate value \"a\" for key $.aliases[*]"
+  },
+  {
+    "type": "record",
+    "file": "data/records.ndjson",
+    "line": 1,
+    "level": "error",
+    "message": "[unique] duplicate value \"a\" for key $.aliases[*]"
+  },
+  {
+    "type": "record",
+    "file": "data/records.ndjson",
+    "line": 1,
+    "level": "error",
+    "message": "[unique] duplicate value \"b\" for key $.aliases[*]"
+  },
+  {
+    "type": "record",
+    "file": "data/records.ndjson",
+    "line": 2,
+    "level": "error",
+    "message": "[unique] duplicate value \"b\" for key $.aliases[*]"
+  }
+]

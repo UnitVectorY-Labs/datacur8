@@ -143,6 +143,9 @@
                     "key": {
                       "$ref": "#/$defs/keyRef"
                     },
+                    "case_sensitive": {
+                      "type": "boolean"
+                    },
                     "references": {
                       "type": "object",
                       "additionalProperties": false,
