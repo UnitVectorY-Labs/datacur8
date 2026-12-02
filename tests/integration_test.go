@@ -584,6 +584,10 @@ func nonEmptyLines(s string) []string {
 // compareJSON compares actual and expected JSON output.
 // Both are parsed as JSON and compared structurally.
 func compareJSON(t *testing.T, label, actual, expected string) {
+	// JSON v2 deliberately randomizes this modal verb (Hyrum-proofing).
+	// Normalize only its diagnostic prefix before comparing snapshots.
+	actual = strings.ReplaceAll(actual, "json: unable to unmarshal", "json: cannot unmarshal")
+	expected = strings.ReplaceAll(expected, "json: unable to unmarshal", "json: cannot unmarshal")
 	t.Helper()
 	var actualJSON, expectedJSON any
 	if err := json.Unmarshal([]byte(actual), &actualJSON); err != nil {
